@@ -797,15 +797,31 @@ class Download:
 
         if isinstance(media, Track):
             try:
-                if (
+                # Check if we should download Dolby Atmos stream
+                # Skip Atmos if extract_flac is enabled (Atmos uses EAC3, not FLAC)
+                should_download_atmos = (
                     self.settings.data.download_dolby_atmos
+                    and not self.settings.data.extract_flac
                     and hasattr(media, "audio_modes")
                     and AudioMode.dolby_atmos.value in media.audio_modes
-                ):
+                )
+
+                if should_download_atmos:
                     with self.tidal.atmos_session_context():
                         atmos_track = self.session.track(media.id)
                         media_stream = atmos_track.get_stream()
                 else:
+                    # Log if Atmos was skipped in favor of FLAC
+                    if (
+                        self.settings.data.download_dolby_atmos
+                        and self.settings.data.extract_flac
+                        and hasattr(media, "audio_modes")
+                        and AudioMode.dolby_atmos.value in media.audio_modes
+                    ):
+                        self.fn_logger.debug(
+                            f"Skipping Dolby Atmos stream for '{name_builder_item(media)}' "
+                            f"in favor of FLAC (extract_flac is enabled)"
+                        )
                     media_stream = media.get_stream()
 
                 stream_manifest = media_stream.get_stream_manifest()
